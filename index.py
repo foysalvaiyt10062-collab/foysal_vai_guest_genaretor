@@ -1,23 +1,16 @@
-import hmac, hashlib, requests, string, random, json, codecs, time
-import os, sys, base64, signal, threading, re, socket, urllib3
-import unicodedata, uuid, asyncio, importlib.util, subprocess
+import hmac, hashlib, requests, string, random, json, time
+import os, sys, urllib3
 from datetime import datetime, timezone
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
-from colorama import Fore, Style, init
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
 
-init(autoreset=True)
 urllib3.disable_warnings()
 
-# Vercel / Render Compatibility
-IS_SERVERLESS = os.environ.get("VERCEL") == "1"
-BASE_DIR = "/tmp" if IS_SERVERLESS else os.path.dirname(os.path.abspath(__file__))
-
 # ═══════════════════════════════════════════════════════════════
-#  BoT (Bio Update API) - Exactly from your BoT.py
+#  BoT (Bio Update API)
 # ═══════════════════════════════════════════════════════════════
 class BoT:
     K = b'Yg&tc%DEuh6%Zc^8'
@@ -384,23 +377,27 @@ async def _create_one_async(region, name, device, lang, tid, ghost, vc):
 # ═══════════════════════════════════════════════════════════════
 #  FASTAPI APP
 # ═══════════════════════════════════════════════════════════════
-app = FastAPI(title="FOYSAL API", version="6.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+import aiohttp
+import asyncio
+from fastapi import FastAPI, Query
+from fastapi.responses import PlainTextResponse
 
-class GenerateRequest(BaseModel):
-    region: str = Field(default="BD", description="BD, IND, ID")
-    amount: int = Field(default=1, ge=1, le=3)
-    bio: str = Field(default="FOYSAL VAI OP", min_length=1, max_length=179)
-    ghost: bool = Field(default=False)
+app = FastAPI(title="FOYSAL API", version="6.0")
 
 @app.get("/")
 @app.get("/api")
 def root():
-    return {"status": "online", "service": "FOYSAL API", "endpoints": "POST /generate"}
+    return {"status": "online", "service": "FOYSAL API", "usage": "GET /generate?bio=YourBio&amount=1"}
 
-@app.post("/generate")
-def generate(req: GenerateRequest):
-    region_up = req.region.upper()
+# GET এবং POST দুইভাবেই কাজ করবে
+@app.get("/generate", response_class=PlainTextResponse)
+@app.post("/generate", response_class=PlainTextResponse)
+def generate(
+    bio: str = Query(default="FOYSAL VAI OP", description="Bio text"),
+    amount: int = Query(default=1, description="Amount of accounts (max 10)"),
+    region: str = Query(default="BD", description="Region")
+):
+    region_up = region.upper()
     start_ts = time.time()
     
     loop = asyncio.new_event_loop()
@@ -411,9 +408,12 @@ def generate(req: GenerateRequest):
     accounts = []
     errors = []
     
-    for i in range(req.amount):
+    # Max limit 10 (Vercel timeout issue might stop it early)
+    if amount > 10: amount = 10
+    
+    for i in range(amount):
         if time.time() - start_ts > 9.0:
-            errors.append("Timeout limit reached")
+            errors.append(f"Timeout limit reached. Generated only {len(accounts)}.")
             break
             
         device = random_device_info()
@@ -421,14 +421,13 @@ def generate(req: GenerateRequest):
         
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        acc = loop.run_until_complete(_create_one_async(region_up, candidate_name, device, REGION_LANG.get(region_up, "en"), 1, req.ghost, vc))
+        acc = loop.run_until_complete(_create_one_async(region_up, candidate_name, device, REGION_LANG.get(region_up, "en"), 1, False, vc))
         loop.close()
 
         if acc:
-            acc['bio'] = req.bio
+            acc['bio'] = bio
             try:
-                # Calling the EXACT BoT.py logic
-                enc = BoT.encrypt_bio(req.bio)
+                enc = BoT.encrypt_bio(bio)
                 st, body = BoT.send_api(enc, acc.get("jwt_token", ""))
                 acc['bio_update_http_status'] = st
                 acc['bio_update_response'] = str(body)[:150]
@@ -442,14 +441,36 @@ def generate(req: GenerateRequest):
     elapsed = round(time.time() - start_ts, 2)
     bio_ok = sum(1 for a in accounts if str(a.get("bio_update_http_status")) == "200")
 
-    return {
-        "success": len(accounts) > 0,
-        "requested": req.amount,
-        "generated": len(accounts),
-        "failed": req.amount - len(accounts),
-        "bio_used": req.bio,
-        "bio_submitted_count": bio_ok,
-        "time_taken_sec": elapsed,
-        "accounts": accounts,
-        "errors": errors
-    }
+    # ═══════════════════════════════════════════════════════════════
+    #  TEXT BOX DESIGN (Like your terminal output)
+    # ═══════════════════════════════════════════════════════════════
+    out = "\n"
+    out += "╔════════════════════════════════════════════════════════════════════════╗\n"
+    out += "║ 🚀 FOYSAL REGISTER MODE STARTED                                        ║\n"
+    out += "╠════════════════════════════════════════════════════════════════════════╣\n"
+    out += f"║ 📋 Region: {region_up:<55} ║\n"
+    out += f"║ 👤 Name  : {_FOYSAL_STYLIZED} + random ⁶-ᵈⁱᵍⁱᵗ = ¹² ᶜʰᵃʳˢ{' '*36} ║\n"
+    out += f"║ 🎯 Target: {amount:<10} ⚡ Generated: {len(accounts):<28} ║\n"
+    out += f"║ 📝 Bio   : {bio[:50]:<52} ║\n"
+    out += "╚════════════════════════════════════════════════════════════════════════╝\n\n"
+
+    for idx, a in enumerate(accounts, 1):
+        out += "╔════════════════════════════════════════════════════════════════════════╗\n"
+        out += f"║ ✨ FOYSAL ACCOUNT #{idx}/{amount} — LOGIN VERIFIED ✨{' '*(30-len(str(idx))-len(str(amount)))} ║\n"
+        out += "╠════════════════════════════════════════════════════════════════════════╣\n"
+        out += f"║ 📁 UID        : {a['uid']:<54} ║\n"
+        out += f"║ 🔑 PASSWORD   : {a['password']:<54} ║\n"
+        out += f"║ 👤 NAME       : {a['name']:<54} ║\n"
+        out += f"║ 🎣 ACCOUNT ID : {a['account_id']:<54} ║\n"
+        out += f"║ 🌍 REGION     : {a['region']:<54} ║\n"
+        out += f"║ 📈 LEVEL      : {str(a['level']):<54} ║\n"
+        out += f"║ ✅ IN-GAME    : LOGIN SUCCESSFUL{' '*38} ║\n"
+        out += f"║ 📝 BIO STATUS : HTTP {a.get('bio_update_http_status', 'N/A')}{' '*47} ║\n"
+        out += "╚════════════════════════════════════════════════════════════════════════╝\n\n"
+
+    if errors:
+        out += "⚠️ ERRORS:\n"
+        for err in errors:
+            out += f"- {err}\n"
+            
+    return out
