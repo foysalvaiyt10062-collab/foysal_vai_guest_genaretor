@@ -17,33 +17,60 @@ IS_SERVERLESS = os.environ.get("VERCEL") == "1"
 BASE_DIR = "/tmp" if IS_SERVERLESS else os.path.dirname(os.path.abspath(__file__))
 
 # ═══════════════════════════════════════════════════════════════
-#  BoT (Bio Update API) - Merged from BoT.py
+#  BoT (Bio Update API) - Exactly from your BoT.py
 # ═══════════════════════════════════════════════════════════════
 class BoT:
+    K = b'Yg&tc%DEuh6%Zc^8'
+    V = b'6oyZDr22E3ychjM%'
+
+    @staticmethod
+    def vr(n):
+        d = []
+        while True:
+            b = n & 0x7F
+            n >>= 7
+            if n: b |= 0x80
+            d.append(b)
+            if not n: break
+        return bytes(d)
+
+    @staticmethod
+    def pb(F):
+        p = bytearray()
+        for f, v in F.items():
+            if isinstance(v, bool):
+                p.extend(BoT.vr((f << 3) | 0)); p.extend(BoT.vr(1 if v else 0))
+            elif isinstance(v, int):
+                p.extend(BoT.vr((f << 3) | 0)); p.extend(BoT.vr(v))
+            elif isinstance(v, str):
+                d = v.encode(); p.extend(BoT.vr((f << 3) | 2)); p.extend(BoT.vr(len(d))); p.extend(d)
+            elif isinstance(v, (bytes, bytearray)):
+                d = bytes(v); p.extend(BoT.vr((f << 3) | 2)); p.extend(BoT.vr(len(d))); p.extend(d)
+        return bytes(p)
+
+    @staticmethod
+    def enc(p):
+        pl = 16 - (len(p) % 16)
+        return AES.new(BoT.K, AES.MODE_CBC, BoT.V).encrypt(p + bytes([pl]*pl))
+
     @staticmethod
     def encrypt_bio(bio):
-        # A simple placeholder encryption for bio, adapt if you have specific logic
-        return bio.encode().hex()
+        f = {2: 17, 8: bio, 9: 1}
+        raw = BoT.pb(f)
+        return " ".join(f"{b:02X}" for b in BoT.enc(raw))
 
     @staticmethod
-    def send_api(encrypted, jwt):
-        # Placeholder for actual API call
-        url = "https://clientbp.ggpolarbear.com/UpdateBio"
-        headers = {"Authorization": f"Bearer {jwt}", "Content-Type": "application/x-www-form-urlencoded"}
+    def send_api(hex_data, token):
+        H = {"User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)", "Accept": "*/*", "Accept-Encoding": "deflate, gzip", "X-GA-SV": str(int(time.time())), "Authorization": f"Bearer {token}", "X-GA": "v1 1", "ReleaseVersion": "OB55", "Content-Type": "application/x-www-form-urlencoded", "X-Unity-Version": "2018.4.12f1"}
         try:
-            r = requests.post(url, headers=headers, data=encrypted, timeout=5)
+            r = requests.post("https://clientbp.ppmainecoonghj.com/UpdateSocialBasicInfo", headers=H, data=bytes.fromhex(hex_data.replace(" ", "")), timeout=15, verify=True)
             return r.status_code, r.text
         except Exception as e:
-            return "error", str(e)
+            return 500, str(e)
 
 # ═══════════════════════════════════════════════════════════════
-#  FOYSAL CORE LOGIC - Merged from FOYSAL.py
+#  FOYSAL CORE LOGIC
 # ═══════════════════════════════════════════════════════════════
-PRINT_LOCK = threading.Lock()
-def safe_print(msg):
-    with PRINT_LOCK:
-        print(msg)
-
 DEVICE_PROFILES = [
     {"device":"SM-S918B","carrier":"Jio","city":"Mumbai","gpu":"Adreno 740"},
     {"device":"SM-S908B","carrier":"Airtel","city":"Delhi","gpu":"Adreno 730"},
@@ -400,6 +427,7 @@ def generate(req: GenerateRequest):
         if acc:
             acc['bio'] = req.bio
             try:
+                # Calling the EXACT BoT.py logic
                 enc = BoT.encrypt_bio(req.bio)
                 st, body = BoT.send_api(enc, acc.get("jwt_token", ""))
                 acc['bio_update_http_status'] = st
