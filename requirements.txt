@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+httpx
+google-play-scraper
+pycryptodome
+protobuf
+requests
+propcache
+aiohttp
+colorama
+pydantic
